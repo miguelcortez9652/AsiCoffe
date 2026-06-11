@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
  
 
-// modelo dos dads
+// modelo dos dados
 
  
 class MenuItem {
@@ -12,6 +12,7 @@ class MenuItem {
   final String imagemUrl;
   final String categoria;
   final String descricao;
+
  
   const MenuItem({
     required this.id,
@@ -21,6 +22,18 @@ class MenuItem {
     required this.categoria,
     required this.descricao,
   });
+}
+
+class ItemCarrinho {
+  final MenuItem item;
+  int quantidade;
+
+  ItemCarrinho({
+    required this.item,
+    this.quantidade = 1,
+  });
+
+  double get subtotal => item.preco * quantidade;
 }
  
 
@@ -113,8 +126,8 @@ final List<MenuItem> cardapio = [
     id: '10',
     nome: 'Pão de Queijo',
     preco: 6.50,
-    imagemUrl:
-        'https://images.unsplash.com/photo-1607116667981-ff148a3dc42b?w=400&q=80',
+    imagemUrl:  
+        'https://images.unsplash.com/photo-1548940740-204726a19be3?w=400&q=80',
     categoria: 'Pães e Doces',
     descricao: 'Tradicional mineiro, quentinho e com recheio generoso',
   ),
@@ -196,6 +209,7 @@ class TelaCardapio extends StatefulWidget {
 class _TelaCardapioState extends State<TelaCardapio> {
   final Set<String> _favoritos = {};
   String _categoriaSelecionada = 'Todos';
+  final List<ItemCarrinho> _carrinho = [];
  
   static const List<String> _categorias = [
     'Todos',
@@ -221,6 +235,18 @@ class _TelaCardapioState extends State<TelaCardapio> {
       }
     });
   }
+  void _adicionarAoCarrinho(MenuItem item) {
+  final index =
+      _carrinho.indexWhere((e) => e.item.id == item.id);
+
+  setState(() {
+    if (index >= 0) {
+      _carrinho[index].quantidade++;
+    } else {
+      _carrinho.add(ItemCarrinho(item: item));
+    }
+  });
+}
  
   @override
   Widget build(BuildContext context) {
@@ -272,8 +298,46 @@ class _TelaCardapioState extends State<TelaCardapio> {
                 ),
             ],
           ),
-          const SizedBox(width: 4),
-        ],
+           Stack(
+    children: [
+      IconButton(
+        icon: const Icon(Icons.shopping_cart),
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => TelaCarrinho(
+                carrinho: _carrinho,
+              ),
+            ),
+          );
+        },
+      ),
+      if (_carrinho.isNotEmpty)
+        Positioned(
+          top: 8,
+          right: 8,
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: const BoxDecoration(
+              color: Colors.red,
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              '${_carrinho.fold(0, (soma, item) => soma + item.quantidade)}',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+              ),
+            ),
+          ),
+        ),
+    ],
+  ),
+
+  const SizedBox(width: 4),
+],
+         
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -313,10 +377,12 @@ class _TelaCardapioState extends State<TelaCardapio> {
               itemBuilder: (context, index) {
                 final item = _itensFiltrados[index];
                 return CardapioItem(
-                  item: item,
-                  isFavorito: _favoritos.contains(item.id),
-                  onToggleFavorito: () => _toggleFavorito(item.id),
-                );
+                    item: item,
+                    isFavorito: _favoritos.contains(item.id),
+                    onToggleFavorito: () => _toggleFavorito(item.id),
+                    onAdicionarCarrinho: () => _adicionarAoCarrinho(item),
+);
+                
               },
             ),
           ),
@@ -441,12 +507,14 @@ class CardapioItem extends StatefulWidget {
   final MenuItem item;
   final bool isFavorito;
   final VoidCallback onToggleFavorito;
+  final VoidCallback onAdicionarCarrinho;
  
   const CardapioItem({
     super.key,
     required this.item,
     required this.isFavorito,
     required this.onToggleFavorito,
+    required this.onAdicionarCarrinho,
   });
  
   @override
@@ -469,6 +537,7 @@ class _CardapioItemState extends State<CardapioItem>
       CurvedAnimation(parent: _animController, curve: Curves.elasticOut),
     );
   }
+  
  
   @override
   void dispose() {
@@ -635,7 +704,7 @@ class _CardapioItemState extends State<CardapioItem>
  
                           // Botão adicionar ao carrinho
                           GestureDetector(
-                            onTap: () {},
+                            onTap: widget.onAdicionarCarrinho,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 14, vertical: 7),
@@ -662,6 +731,61 @@ class _CardapioItemState extends State<CardapioItem>
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+class TelaCarrinho extends StatelessWidget {
+  final List<ItemCarrinho> carrinho;
+
+  const TelaCarrinho({
+    super.key,
+    required this.carrinho,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final total = carrinho.fold<double>(
+      0,
+      (soma, item) => soma + item.subtotal,
+    );
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Meu Pedido'),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView.builder(
+              itemCount: carrinho.length,
+              itemBuilder: (context, index) {
+                final item = carrinho[index];
+
+                return ListTile(
+                  title: Text(item.item.nome),
+                  subtitle: Text(
+                    'Quantidade: ${item.quantidade}',
+                  ),
+                  trailing: Text(
+                    'R\$ ${item.subtotal.toStringAsFixed(2)}',
+                  ),
+                );
+              },
+            ),
+          ),
+
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text(
+              'Total: R\$ ${total.toStringAsFixed(2)}',
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
